@@ -1,0 +1,19 @@
+.DS_Store
+.build/
+dist/
+.swiftpm/
+*.xcuserstate
+*.xcscmblueprint
+*.xcworkspace/xcuserdata/
+*.log
+.env
+.env.*
+*.p12
+*.mobileprovision
+*.dSYM
+
+# 图标构建中间产物；发布所需资源为 Resources/AppIcon.icns。
+Resources/AppIcon.iconset/
+Resources/AppIcon-source*.png
+Resources/AppIcon-processed.png
+Resources/AppIcon-*-1024.png
