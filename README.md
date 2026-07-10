@@ -1,8 +1,10 @@
 # UsageBar
 
-UsageBar 是一个原生 macOS 菜单栏工具，用于展示当前 ChatGPT 账号关联的 Codex / Agentic Usage 额度：5 小时窗口与周窗口的剩余百分比、重置时间、当前套餐等级和数据新鲜度。还可以在设置中选择是否显示可用的额度重置次数。
+UsageBar 是一个原生 macOS 菜单栏工具，用于展示当前 ChatGPT 账号关联的 Codex / Agentic Usage 额度：5 小时窗口与周窗口的剩余百分比、重置时间、当前套餐等级和数据新鲜度。还可以在设置中选择是否显示可用的额度重置次数，以及按本机时区自然日汇总的今日Token估值。
 
 它不会读取、复制或保存 ChatGPT access token。应用通过本机已登录的 Codex App Server 获取只读额度快照，因此需要已安装 ChatGPT（内置 Codex）或独立 Codex CLI，并完成 ChatGPT 登录。
+
+启用“显示今日Token估值”后，应用只从本机 Codex 会话记录中提取 Token 计数并在面板左下角展示；不会读取或保存会话内容。它按会话内累计计数的相邻增量汇总，默认每分钟刷新（可在设置中调整），仅覆盖本机 Codex 会话，不代表其他设备、图片、语音或其他 ChatGPT 功能的总用量。
 
 > 这不是所有 ChatGPT 功能额度的总览。图片、语音、文件上传等限额与 Codex / Agentic Usage 独立。
 

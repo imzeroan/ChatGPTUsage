@@ -365,6 +365,10 @@ struct UsagePopoverView: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
+            if settings.showDailyTokenUsage, let usage = store.dailyTokenUsage {
+                DailyTokenUsageLabel(usage: usage)
+            }
+
             Spacer()
 
             Button {
@@ -452,6 +456,40 @@ struct UsagePopoverView: View {
             return
         }
         NSWorkspace.shared.openApplication(at: appURL, configuration: .init())
+    }
+}
+
+private struct DailyTokenUsageLabel: View {
+    let usage: DailyTokenUsage
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("今日Token估值")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Text(tokenText(usage.totalTokens))
+                .font(.caption.weight(.medium))
+                .monospacedDigit()
+        }
+        .help(detailText)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("今日Token估值 \(tokenText(usage.totalTokens))")
+    }
+
+    private var detailText: String {
+        """
+        按本机时区自然日汇总的本机 Codex 会话估值
+        总计：\(tokenText(usage.totalTokens))
+        输入：\(tokenText(usage.inputTokens))（其中缓存：\(tokenText(usage.cachedInputTokens))）
+        输出：\(tokenText(usage.outputTokens))（其中推理：\(tokenText(usage.reasoningOutputTokens))）
+        """
+    }
+
+    private func tokenText(_ value: Int64) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 0
+        return "\(formatter.string(from: NSNumber(value: value)) ?? "0") tokens"
     }
 }
 

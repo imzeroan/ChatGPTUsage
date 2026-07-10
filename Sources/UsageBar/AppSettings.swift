@@ -55,6 +55,14 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(showResetCredits, forKey: Keys.showResetCredits) }
     }
 
+    @Published var showDailyTokenUsage: Bool {
+        didSet { defaults.set(showDailyTokenUsage, forKey: Keys.showDailyTokenUsage) }
+    }
+
+    @Published var dailyTokenRefreshInterval: RefreshInterval {
+        didSet { defaults.set(dailyTokenRefreshInterval.rawValue, forKey: Keys.dailyTokenRefreshInterval) }
+    }
+
     @Published private(set) var launchAtLogin: Bool
     @Published private(set) var launchAtLoginError: String?
 
@@ -70,6 +78,10 @@ final class AppSettings: ObservableObject {
         ) ?? .oneMinute
         customCodexPath = defaults.string(forKey: Keys.customCodexPath) ?? ""
         showResetCredits = defaults.bool(forKey: Keys.showResetCredits)
+        showDailyTokenUsage = defaults.bool(forKey: Keys.showDailyTokenUsage)
+        dailyTokenRefreshInterval = RefreshInterval(
+            rawValue: defaults.integer(forKey: Keys.dailyTokenRefreshInterval)
+        ) ?? .oneMinute
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 
@@ -93,5 +105,7 @@ final class AppSettings: ObservableObject {
         static let refreshInterval = "refreshInterval"
         static let customCodexPath = "customCodexPath"
         static let showResetCredits = "showResetCredits"
+        static let showDailyTokenUsage = "showDailyTokenUsage"
+        static let dailyTokenRefreshInterval = "dailyTokenRefreshInterval"
     }
 }

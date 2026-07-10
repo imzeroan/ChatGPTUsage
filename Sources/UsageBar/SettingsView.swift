@@ -40,6 +40,25 @@ struct SettingsView: View {
                 Text("仅在 Codex 返回可用重置次数时显示；它与 5 小时/周额度的自动重置时间不同。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                Toggle("显示今日Token估值", isOn: $settings.showDailyTokenUsage)
+                    .onChange(of: settings.showDailyTokenUsage) { _ in
+                        store.restartDailyTokenRefreshLoop()
+                    }
+
+                Picker("Token刷新频率", selection: $settings.dailyTokenRefreshInterval) {
+                    ForEach(AppSettings.RefreshInterval.allCases) { interval in
+                        Text(interval.title).tag(interval)
+                    }
+                }
+                .disabled(!settings.showDailyTokenUsage)
+                .onChange(of: settings.dailyTokenRefreshInterval) { _ in
+                    store.restartDailyTokenRefreshLoop()
+                }
+
+                Text("按本机时区，将本机 Codex 会话记录中的累计 Token 逐条取增量并按自然日相加；不含其他设备或 ChatGPT 功能，因此仅作估值。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Codex 数据源") {

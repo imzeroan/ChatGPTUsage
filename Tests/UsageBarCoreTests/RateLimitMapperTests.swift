@@ -107,3 +107,94 @@ struct RateLimitMapperTests {
         try JSONDecoder().decode(RateLimitsResponse.self, from: Data(source.utf8))
     }
 }
+
+struct DailyTokenUsageReaderTests {
+    @Test("按本机自然日汇总累计 Token 计数的增量")
+    func summarizesCurrentDayWithoutDoubleCountingCumulativeValues() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Asia/Shanghai"))
+
+        let result = DailyTokenUsageReader.summarize(
+            lines: [
+                tokenRecord(
+                    timestamp: "2026-07-09T15:59:00.000Z",
+                    input: 100,
+                    cachedInput: 20,
+                    output: 10,
+                    reasoningOutput: 4,
+                    total: 110
+                ),
+                tokenRecord(
+                    timestamp: "2026-07-09T16:01:00.000Z",
+                    input: 160,
+                    cachedInput: 50,
+                    output: 20,
+                    reasoningOutput: 8,
+                    total: 180
+                ),
+                tokenRecord(
+                    timestamp: "2026-07-09T16:02:00.000Z",
+                    input: 200,
+                    cachedInput: 60,
+                    output: 30,
+                    reasoningOutput: 12,
+                    total: 230
+                ),
+            ],
+            on: try #require(ISO8601DateFormatter().date(from: "2026-07-10T04:00:00Z")),
+            calendar: calendar
+        )
+
+        #expect(result.foundTodayRecord)
+        #expect(result.usage.inputTokens == 100)
+        #expect(result.usage.cachedInputTokens == 40)
+        #expect(result.usage.outputTokens == 20)
+        #expect(result.usage.reasoningOutputTokens == 8)
+        #expect(result.usage.totalTokens == 120)
+    }
+
+    @Test("累计计数回退时不产生负数")
+    func ignoresNegativeDeltas() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Asia/Shanghai"))
+
+        let result = DailyTokenUsageReader.summarize(
+            lines: [
+                tokenRecord(
+                    timestamp: "2026-07-10T01:00:00.000Z",
+                    input: 100,
+                    cachedInput: 20,
+                    output: 10,
+                    reasoningOutput: 4,
+                    total: 110
+                ),
+                tokenRecord(
+                    timestamp: "2026-07-10T02:00:00.000Z",
+                    input: 30,
+                    cachedInput: 5,
+                    output: 3,
+                    reasoningOutput: 1,
+                    total: 33
+                ),
+            ],
+            on: try #require(ISO8601DateFormatter().date(from: "2026-07-10T04:00:00Z")),
+            calendar: calendar
+        )
+
+        #expect(result.usage.inputTokens == 100)
+        #expect(result.usage.totalTokens == 110)
+    }
+
+    private func tokenRecord(
+        timestamp: String,
+        input: Int,
+        cachedInput: Int,
+        output: Int,
+        reasoningOutput: Int,
+        total: Int
+    ) -> String {
+        """
+        {"timestamp":"\(timestamp)","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":\(input),"cached_input_tokens":\(cachedInput),"output_tokens":\(output),"reasoning_output_tokens":\(reasoningOutput),"total_tokens":\(total)}}}}
+        """
+    }
+}

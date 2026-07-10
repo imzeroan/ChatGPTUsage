@@ -6,6 +6,7 @@ import UsageBarCore
 @MainActor
 final class UsageStore: ObservableObject {
     @Published private(set) var snapshot: UsageSnapshot?
+    @Published private(set) var dailyTokenUsage: DailyTokenUsage?
     @Published private(set) var isRefreshing = false
     @Published private(set) var lastError: UsageProviderError?
     @Published private(set) var now = Date()
@@ -14,6 +15,7 @@ final class UsageStore: ObservableObject {
     private let cache = UsageCache()
     private let provider: CodexUsageProvider
     private var refreshTask: Task<Void, Never>?
+    private var dailyTokenRefreshTask: Task<Void, Never>?
     private var clockTask: Task<Void, Never>?
     private var systemObservers: [NSObjectProtocol] = []
     private var hasStarted = false
@@ -42,6 +44,7 @@ final class UsageStore: ObservableObject {
 
         observeSystemSignals()
         startRefreshLoop()
+        startDailyTokenRefreshLoop()
         startClockLoop()
     }
 
@@ -82,6 +85,13 @@ final class UsageStore: ObservableObject {
         Task { @MainActor [weak self] in
             await self?.refresh()
         }
+    }
+
+    func restartDailyTokenRefreshLoop() {
+        guard hasStarted else {
+            return
+        }
+        startDailyTokenRefreshLoop()
     }
 
     func restartRefreshLoop() {
@@ -134,6 +144,27 @@ final class UsageStore: ObservableObject {
         }
     }
 
+    private func startDailyTokenRefreshLoop() {
+        dailyTokenRefreshTask?.cancel()
+
+        guard settings.showDailyTokenUsage else {
+            dailyTokenUsage = nil
+            return
+        }
+
+        dailyTokenRefreshTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self else {
+                    return
+                }
+
+                await self.refreshDailyTokenUsage()
+                let seconds = Double(self.settings.dailyTokenRefreshInterval.rawValue)
+                try? await Task.sleep(for: .seconds(seconds))
+            }
+        }
+    }
+
     private var nextRefreshDelay: Double {
         guard consecutiveFailures > 0 else {
             return Double(settings.refreshInterval.rawValue)
@@ -141,6 +172,17 @@ final class UsageStore: ObservableObject {
 
         let retryDelays: [Double] = [60, 120, 300, 900]
         return retryDelays[min(consecutiveFailures - 1, retryDelays.count - 1)]
+    }
+
+    private func refreshDailyTokenUsage() async {
+        guard settings.showDailyTokenUsage else {
+            dailyTokenUsage = nil
+            return
+        }
+
+        dailyTokenUsage = await Task.detached(priority: .utility) {
+            DailyTokenUsageReader.readToday()
+        }.value
     }
 
     private func observeSystemSignals() {
