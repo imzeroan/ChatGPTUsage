@@ -35,6 +35,12 @@ struct SettingsView: View {
                     store.restartRefreshLoop()
                 }
 
+                Toggle("显示 5 小时额度", isOn: $settings.showFiveHourUsage)
+
+                Toggle("显示周额度", isOn: $settings.showWeeklyUsage)
+
+                Toggle("点击其他位置时自动收起面板", isOn: $settings.closePopoverOnOutsideClick)
+
                 Toggle("显示可用额度重置次数", isOn: $settings.showResetCredits)
 
                 Text("仅在 Codex 返回可用重置次数时显示；它与 5 小时/周额度的自动重置时间不同。")
@@ -57,6 +63,16 @@ struct SettingsView: View {
                 }
 
                 Text("按本机时区，将本机 Codex 会话记录中的累计 Token 逐条取增量并按自然日相加；不含其他设备或 ChatGPT 功能，因此仅作估值。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Toggle("显示美元费用估算", isOn: $settings.showTokenDollarEstimate)
+                    .disabled(!settings.showDailyTokenUsage)
+                    .onChange(of: settings.showTokenDollarEstimate) { _ in
+                        store.refreshDailyTokenUsageSoon()
+                    }
+
+                Text("按公开 API 标价估算本机可见会话；未知或未定价模型不计入金额，并会在面板提示。该数值不是账户账单。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

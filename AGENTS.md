@@ -38,4 +38,5 @@ codesign --verify --deep --strict --verbose=2 dist/UsageBar.app
 ## 变更要求
 
 - 改动核心映射、缓存或 Token 汇总逻辑时，为边界行为补充 `Tests/UsageBarCoreTests` 测试，并运行 `swift test`。
+- 每次完成应用更新后，自动运行 `scripts/build-app.sh` 生成新的 `dist/UsageBar.app`，并执行 `codesign --verify --deep --strict --verbose=2 dist/UsageBar.app` 验证签名。
 - 保持界面文案为中文，设置说明使用简明且可验证的口径。

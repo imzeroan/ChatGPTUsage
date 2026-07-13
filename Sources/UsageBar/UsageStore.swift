@@ -7,6 +7,7 @@ import UsageBarCore
 final class UsageStore: ObservableObject {
     @Published private(set) var snapshot: UsageSnapshot?
     @Published private(set) var dailyTokenUsage: DailyTokenUsage?
+    @Published private(set) var dailyTokenDollarEstimate: DailyTokenDollarEstimate?
     @Published private(set) var isRefreshing = false
     @Published private(set) var lastError: UsageProviderError?
     @Published private(set) var now = Date()
@@ -94,6 +95,12 @@ final class UsageStore: ObservableObject {
         startDailyTokenRefreshLoop()
     }
 
+    func refreshDailyTokenUsageSoon() {
+        Task { @MainActor [weak self] in
+            await self?.refreshDailyTokenUsage()
+        }
+    }
+
     func restartRefreshLoop() {
         guard hasStarted else {
             return
@@ -177,12 +184,19 @@ final class UsageStore: ObservableObject {
     private func refreshDailyTokenUsage() async {
         guard settings.showDailyTokenUsage else {
             dailyTokenUsage = nil
+            dailyTokenDollarEstimate = nil
             return
         }
 
-        dailyTokenUsage = await Task.detached(priority: .utility) {
+        let report = await Task.detached(priority: .utility) {
             DailyTokenUsageReader.readToday()
         }.value
+        dailyTokenUsage = report?.usage
+        if settings.showTokenDollarEstimate, let report {
+            dailyTokenDollarEstimate = TokenDollarRateCard.estimate(for: report)
+        } else {
+            dailyTokenDollarEstimate = nil
+        }
     }
 
     private func observeSystemSignals() {

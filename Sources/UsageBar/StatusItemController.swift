@@ -11,6 +11,7 @@ final class StatusItemController: NSObject {
     private let popover = NSPopover()
     private let labelView: PassthroughHostingView<MenuBarRenderedLabel>
     private var cancellables = Set<AnyCancellable>()
+    private var outsideClickMonitor: Any?
     private var isLayoutUpdateScheduled = false
 
     init(settings: AppSettings, store: UsageStore) {
@@ -50,7 +51,7 @@ final class StatusItemController: NSObject {
             .environmentObject(settings)
             .environmentObject(store)
         popover.contentViewController = NSHostingController(rootView: content)
-        popover.behavior = .transient
+        updatePopoverBehavior()
         popover.animates = true
     }
 
@@ -61,6 +62,54 @@ final class StatusItemController: NSObject {
                 self?.scheduleLabelLayout()
             }
             .store(in: &cancellables)
+
+        settings.$closePopoverOnOutsideClick
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                self?.updatePopoverBehavior()
+            }
+            .store(in: &cancellables)
+    }
+
+    private func updatePopoverBehavior() {
+        popover.behavior = settings.closePopoverOnOutsideClick ? .transient : .applicationDefined
+
+        if settings.closePopoverOnOutsideClick {
+            startOutsideClickMonitoring()
+        } else {
+            stopOutsideClickMonitoring()
+        }
+    }
+
+    private func startOutsideClickMonitoring() {
+        guard outsideClickMonitor == nil else {
+            return
+        }
+
+        // 菜单栏应用的 transient Popover 在部分系统交互中不会自动收到外部点击；
+        // 因此额外监听其他应用收到的鼠标按下事件，并显式关闭已展开的面板。
+        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.closePopoverForOutsideClick()
+            }
+        }
+    }
+
+    private func stopOutsideClickMonitoring() {
+        guard let outsideClickMonitor else {
+            return
+        }
+        NSEvent.removeMonitor(outsideClickMonitor)
+        self.outsideClickMonitor = nil
+    }
+
+    private func closePopoverForOutsideClick() {
+        guard settings.closePopoverOnOutsideClick, popover.isShown else {
+            return
+        }
+        popover.performClose(nil)
     }
 
     private func scheduleLabelLayout() {

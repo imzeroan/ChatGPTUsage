@@ -20,9 +20,7 @@ struct MenuBarRenderedLabel: View {
                     .foregroundStyle(.primary)
             }
         }
-        .accessibilityLabel(
-            "ChatGPT Usage，5 小时剩余 \(remaining(.fiveHours))，周额度剩余 \(remaining(.weekly))"
-        )
+        .accessibilityLabel(accessibilityText)
     }
 
     private var renderedImage: NSImage? {
@@ -48,6 +46,20 @@ struct MenuBarRenderedLabel: View {
         }
         return "\(value)%"
     }
+
+    private var accessibilityText: String {
+        var parts = ["ChatGPT Usage"]
+        if settings.showFiveHourUsage {
+            parts.append("5 小时剩余 \(remaining(.fiveHours))")
+        }
+        if settings.showWeeklyUsage {
+            parts.append("周额度剩余 \(remaining(.weekly))")
+        }
+        if parts.count == 1 {
+            parts.append("5 小时和周额度已隐藏")
+        }
+        return parts.joined(separator: "，")
+    }
 }
 
 struct MenuBarLabelView: View {
@@ -69,63 +81,102 @@ struct MenuBarLabelView: View {
 
     @ViewBuilder
     private var labelContent: some View {
-        switch settings.menuBarDisplayMode {
-        case .detailed:
-            HStack(spacing: 6) {
-                Text("5h \(remaining(.fiveHours))")
-                    .foregroundStyle(displayColor(for: .fiveHours))
-                Text("周 \(remaining(.weekly))")
-                    .foregroundStyle(displayColor(for: .weekly))
-            }
-            .monospacedDigit()
-        case .compact:
-            HStack(spacing: 3) {
-                Text(compactRemaining(.fiveHours))
-                    .foregroundStyle(displayColor(for: .fiveHours))
-                Text("/")
-                    .foregroundStyle(.secondary)
-                Text(compactRemaining(.weekly))
-                    .foregroundStyle(displayColor(for: .weekly))
-            }
-            .monospacedDigit()
-        case .segmented:
-            HStack(spacing: 5) {
-                Text("5h")
-                    .foregroundStyle(displayColor(for: .fiveHours))
-                MiniMenuSegmentBar(
-                    window: window(for: .fiveHours),
-                    color: displayColor(for: .fiveHours)
+        if !showsAnyQuota {
+            Image(systemName: store.snapshot == nil && store.lastError != nil ? "exclamationmark.triangle.fill" : "chart.bar.fill")
+                .foregroundStyle(store.snapshot == nil && store.lastError != nil ? .orange : .secondary)
+        } else {
+            switch settings.menuBarDisplayMode {
+            case .detailed:
+                HStack(spacing: 6) {
+                    if settings.showFiveHourUsage {
+                        Text("5h \(remaining(.fiveHours))")
+                            .foregroundStyle(displayColor(for: .fiveHours))
+                    }
+                    if settings.showWeeklyUsage {
+                        Text("周 \(remaining(.weekly))")
+                            .foregroundStyle(displayColor(for: .weekly))
+                    }
+                }
+                .monospacedDigit()
+            case .compact:
+                HStack(spacing: 3) {
+                    if settings.showFiveHourUsage {
+                        Text(compactRemaining(.fiveHours))
+                            .foregroundStyle(displayColor(for: .fiveHours))
+                    }
+                    if settings.showFiveHourUsage && settings.showWeeklyUsage {
+                        Text("/")
+                            .foregroundStyle(.secondary)
+                    }
+                    if settings.showWeeklyUsage {
+                        Text(compactRemaining(.weekly))
+                            .foregroundStyle(displayColor(for: .weekly))
+                    }
+                }
+                .monospacedDigit()
+            case .segmented:
+                HStack(spacing: 5) {
+                    if settings.showFiveHourUsage {
+                        Text("5h")
+                            .foregroundStyle(displayColor(for: .fiveHours))
+                        MiniMenuSegmentBar(
+                            window: window(for: .fiveHours),
+                            color: displayColor(for: .fiveHours)
+                        )
+                    }
+                    if settings.showWeeklyUsage {
+                        Text("周")
+                            .foregroundStyle(displayColor(for: .weekly))
+                        MiniMenuSegmentBar(
+                            window: window(for: .weekly),
+                            color: displayColor(for: .weekly)
+                        )
+                    }
+                }
+            case .indicators:
+                HStack(spacing: 7) {
+                    if settings.showFiveHourUsage {
+                        MenuBarQuotaIndicator(
+                            value: compactRemaining(.fiveHours),
+                            color: displayColor(for: .fiveHours)
+                        )
+                    }
+                    if settings.showWeeklyUsage {
+                        MenuBarQuotaIndicator(
+                            value: compactRemaining(.weekly),
+                            color: displayColor(for: .weekly)
+                        )
+                    }
+                }
+                .monospacedDigit()
+            case .iconOnly:
+                DualColorStatusGlyph(
+                    fiveHourColor: displayColor(for: .fiveHours),
+                    weeklyColor: displayColor(for: .weekly),
+                    showsFiveHour: settings.showFiveHourUsage,
+                    showsWeekly: settings.showWeeklyUsage,
+                    showsError: store.snapshot == nil && store.lastError != nil
                 )
-                Text("周")
-                    .foregroundStyle(displayColor(for: .weekly))
-                MiniMenuSegmentBar(
-                    window: window(for: .weekly),
-                    color: displayColor(for: .weekly)
-                )
             }
-        case .indicators:
-            HStack(spacing: 7) {
-                MenuBarQuotaIndicator(
-                    value: compactRemaining(.fiveHours),
-                    color: displayColor(for: .fiveHours)
-                )
-                MenuBarQuotaIndicator(
-                    value: compactRemaining(.weekly),
-                    color: displayColor(for: .weekly)
-                )
-            }
-            .monospacedDigit()
-        case .iconOnly:
-            DualColorStatusGlyph(
-                fiveHourColor: displayColor(for: .fiveHours),
-                weeklyColor: displayColor(for: .weekly),
-                showsError: store.snapshot == nil && store.lastError != nil
-            )
         }
     }
 
     private var accessibilityText: String {
-        "ChatGPT Usage，5 小时剩余 \(remaining(.fiveHours))，周额度剩余 \(remaining(.weekly))"
+        var parts = ["ChatGPT Usage"]
+        if settings.showFiveHourUsage {
+            parts.append("5 小时剩余 \(remaining(.fiveHours))")
+        }
+        if settings.showWeeklyUsage {
+            parts.append("周额度剩余 \(remaining(.weekly))")
+        }
+        if parts.count == 1 {
+            parts.append("5 小时和周额度已隐藏")
+        }
+        return parts.joined(separator: "，")
+    }
+
+    private var showsAnyQuota: Bool {
+        settings.showFiveHourUsage || settings.showWeeklyUsage
     }
 
     private var capsuleBorderGradient: LinearGradient {
@@ -144,14 +195,25 @@ struct MenuBarLabelView: View {
             )
         }
 
+        let colors = visibleQuotaColors
         return LinearGradient(
-            colors: [
-                displayColor(for: .fiveHours).opacity(0.92),
-                displayColor(for: .weekly).opacity(0.92),
-            ],
+            colors: colors.count == 1
+                ? [colors[0].opacity(0.92), colors[0].opacity(0.62)]
+                : colors.map { $0.opacity(0.92) },
             startPoint: .leading,
             endPoint: .trailing
         )
+    }
+
+    private var visibleQuotaColors: [Color] {
+        var colors: [Color] = []
+        if settings.showFiveHourUsage {
+            colors.append(displayColor(for: .fiveHours))
+        }
+        if settings.showWeeklyUsage {
+            colors.append(displayColor(for: .weekly))
+        }
+        return colors.isEmpty ? [.secondary] : colors
     }
 
     private func remaining(_ kind: UsageWindowKind) -> String {
@@ -223,6 +285,8 @@ private struct MenuBarQuotaIndicator: View {
 private struct DualColorStatusGlyph: View {
     let fiveHourColor: Color
     let weeklyColor: Color
+    let showsFiveHour: Bool
+    let showsWeekly: Bool
     let showsError: Bool
 
     var body: some View {
@@ -231,12 +295,16 @@ private struct DualColorStatusGlyph: View {
                 .foregroundStyle(.orange)
         } else {
             HStack(spacing: 2) {
-                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                    .fill(fiveHourColor)
-                    .frame(width: 4, height: 11)
-                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                    .fill(weeklyColor)
-                    .frame(width: 4, height: 11)
+                if showsFiveHour {
+                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                        .fill(fiveHourColor)
+                        .frame(width: 4, height: 11)
+                }
+                if showsWeekly {
+                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                        .fill(weeklyColor)
+                        .frame(width: 4, height: 11)
+                }
             }
         }
     }
@@ -303,7 +371,7 @@ struct UsagePopoverView: View {
     @ViewBuilder
     private func usageContent(_ snapshot: UsageSnapshot) -> some View {
         VStack(spacing: 10) {
-            ForEach(snapshot.windows) { window in
+            ForEach(snapshot.windows.filter { shouldShow($0) }) { window in
                 UsageWindowCard(window: window, now: store.now)
             }
 
@@ -322,6 +390,17 @@ struct UsagePopoverView: View {
             if let error = store.lastError {
                 freshnessNotice(error.errorDescription ?? "暂时无法刷新。", isError: true)
             }
+        }
+    }
+
+    private func shouldShow(_ window: UsageWindow) -> Bool {
+        return switch window.kind {
+        case .fiveHours:
+            settings.showFiveHourUsage
+        case .weekly:
+            settings.showWeeklyUsage
+        case .custom:
+            true
         }
     }
 
@@ -365,8 +444,11 @@ struct UsagePopoverView: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            if settings.showDailyTokenUsage, let usage = store.dailyTokenUsage {
-                DailyTokenUsageLabel(usage: usage)
+            if settings.showDailyTokenUsage {
+                DailyTokenUsageLabel(
+                    usage: store.dailyTokenUsage,
+                    dollarEstimate: store.dailyTokenDollarEstimate
+                )
             }
 
             Spacer()
@@ -460,29 +542,61 @@ struct UsagePopoverView: View {
 }
 
 private struct DailyTokenUsageLabel: View {
-    let usage: DailyTokenUsage
+    let usage: DailyTokenUsage?
+    let dollarEstimate: DailyTokenDollarEstimate?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("今日Token估值")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            Text(tokenText(usage.totalTokens))
-                .font(.caption.weight(.medium))
-                .monospacedDigit()
+            HStack(spacing: 3) {
+                Text("今日Token估值")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Image(systemName: "info.circle")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .help(detailText)
+                    .accessibilityLabel("查看 Token 明细")
+            }
+            if let usage, usage.totalTokens > 0 {
+                Text(valueText(for: usage))
+                    .font(.caption.weight(.medium))
+                    .monospacedDigit()
+
+                if let dollarEstimate, dollarEstimate.hasUnknownPricing {
+                    Label("含未定价模型", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                }
+            } else {
+                Text("今日暂无 Token 记录")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
-        .help(detailText)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("今日Token估值 \(tokenText(usage.totalTokens))")
+        .accessibilityLabel(accessibilityText)
     }
 
     private var detailText: String {
+        guard let usage, usage.totalTokens > 0 else {
+            return "尚未在本机 Codex 会话记录中发现今日 Token。"
+        }
+
+        return """
+        输入总量：\(tokenText(usage.inputTokens))（缓存 \(cachePercentage)%）
+        输出总量：\(tokenText(usage.outputTokens))
         """
-        按本机时区自然日汇总的本机 Codex 会话估值
-        总计：\(tokenText(usage.totalTokens))
-        输入：\(tokenText(usage.inputTokens))（其中缓存：\(tokenText(usage.cachedInputTokens))）
-        输出：\(tokenText(usage.outputTokens))（其中推理：\(tokenText(usage.reasoningOutputTokens))）
-        """
+    }
+
+    private var accessibilityText: String {
+        guard let usage, usage.totalTokens > 0 else {
+            return "今日Token估值，今日暂无 Token 记录"
+        }
+        var text = "今日Token估值 \(valueText(for: usage))"
+        if let dollarEstimate, dollarEstimate.hasUnknownPricing {
+            text += "，含未定价模型"
+        }
+        return text
     }
 
     private func tokenText(_ value: Int64) -> String {
@@ -490,6 +604,30 @@ private struct DailyTokenUsageLabel: View {
         formatter.numberStyle = .decimal
         formatter.maximumFractionDigits = 0
         return "\(formatter.string(from: NSNumber(value: value)) ?? "0") tokens"
+    }
+
+    private var cachePercentage: String {
+        guard let usage, usage.inputTokens > 0 else {
+            return "0"
+        }
+        let percentage = Double(usage.cachedInputTokens) / Double(usage.inputTokens) * 100
+        return String(format: "%.0f", percentage)
+    }
+
+    private func valueText(for usage: DailyTokenUsage) -> String {
+        let tokens = tokenText(usage.totalTokens)
+        guard let dollarEstimate else {
+            return tokens
+        }
+        return "\(tokens) = \(dollarText(dollarEstimate.dollars))$"
+    }
+
+    private func dollarText(_ value: Double) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = 2
+        formatter.maximumFractionDigits = 2
+        return formatter.string(from: NSNumber(value: value)) ?? "0.00"
     }
 }
 
@@ -635,6 +773,7 @@ private struct ResetCreditCoupon: View {
     private let defaultAccent = Color(red: 0.84, green: 0.50, blue: 0.14)
     private let expiryAlertAccent = Color(red: 0.88, green: 0.25, blue: 0.18)
     private let cutoutColor = Color(nsColor: .windowBackgroundColor)
+    private let couponWidth: CGFloat = 170
 
     var body: some View {
         ZStack {
@@ -656,11 +795,15 @@ private struct ResetCreditCoupon: View {
                 .foregroundStyle(accent)
                 .frame(width: 29)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(expiryText)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(remainingText)
                         .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .foregroundStyle(expiryColor)
                         .fixedSize(horizontal: false, vertical: true)
+                    Text(expiryDateText)
+                        .font(.system(size: 9, weight: .regular, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
                 .padding(.leading, 9)
                 .padding(.trailing, 9)
@@ -673,34 +816,41 @@ private struct ResetCreditCoupon: View {
             Circle()
                 .fill(cutoutColor)
                 .frame(width: 10, height: 10)
-                .offset(x: -55)
+                .offset(x: -couponWidth / 2 + 3)
 
             Circle()
                 .fill(cutoutColor)
                 .frame(width: 10, height: 10)
-                .offset(x: 55)
+                .offset(x: couponWidth / 2 - 3)
         }
-        .frame(width: 116, height: 70)
+        .frame(width: couponWidth, height: 70)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("第 \(ordinal) 张重置券，\(expiryText)")
+        .accessibilityLabel("第 \(ordinal) 张重置券，\(remainingText)，\(expiryDateText)")
     }
 
-    private var expiryText: String {
+    private var remainingText: String {
         guard let expiresAt = credit?.expiresAt else {
-            return "到期时间待确认"
+            return "剩余时间待确认"
         }
 
         guard expiresAt > now else {
             return "已到期"
         }
 
+        let totalHours = max(1, Int(ceil(expiresAt.timeIntervalSince(now) / 3_600)))
+        let days = totalHours / 24
+        let hours = totalHours % 24
+        return "剩余 \(days) 天 \(hours) 小时"
+    }
+
+    private var expiryDateText: String {
+        guard let expiresAt = credit?.expiresAt else {
+            return "到期日期待确认"
+        }
+
         let formatter = DateFormatter()
         formatter.locale = .current
-        if Calendar.current.isDateInToday(expiresAt) {
-            formatter.setLocalizedDateFormatFromTemplate("Hm")
-            return "今日 \(formatter.string(from: expiresAt)) 到期"
-        }
-        formatter.setLocalizedDateFormatFromTemplate("Md")
+        formatter.setLocalizedDateFormatFromTemplate("yMdHm")
         return "\(formatter.string(from: expiresAt)) 到期"
     }
 

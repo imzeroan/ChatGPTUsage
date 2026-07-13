@@ -146,11 +146,11 @@ struct DailyTokenUsageReaderTests {
         )
 
         #expect(result.foundTodayRecord)
-        #expect(result.usage.inputTokens == 100)
-        #expect(result.usage.cachedInputTokens == 40)
-        #expect(result.usage.outputTokens == 20)
-        #expect(result.usage.reasoningOutputTokens == 8)
-        #expect(result.usage.totalTokens == 120)
+        #expect(result.report.usage.inputTokens == 100)
+        #expect(result.report.usage.cachedInputTokens == 40)
+        #expect(result.report.usage.outputTokens == 20)
+        #expect(result.report.usage.reasoningOutputTokens == 8)
+        #expect(result.report.usage.totalTokens == 120)
     }
 
     @Test("累计计数回退时不产生负数")
@@ -181,8 +181,109 @@ struct DailyTokenUsageReaderTests {
             calendar: calendar
         )
 
-        #expect(result.usage.inputTokens == 100)
-        #expect(result.usage.totalTokens == 110)
+        #expect(result.report.usage.inputTokens == 100)
+        #expect(result.report.usage.totalTokens == 110)
+    }
+
+    @Test("按 turn_context 中的模型归类 Token 增量")
+    func attributesTokenUsageToModels() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Asia/Shanghai"))
+
+        let result = DailyTokenUsageReader.summarize(
+            lines: [
+                turnContextRecord(timestamp: "2026-07-09T15:59:00.000Z", model: "gpt-5.6-sol"),
+                tokenRecord(
+                    timestamp: "2026-07-09T15:59:30.000Z",
+                    input: 100,
+                    cachedInput: 20,
+                    output: 10,
+                    reasoningOutput: 4,
+                    total: 110
+                ),
+                tokenRecord(
+                    timestamp: "2026-07-09T16:01:00.000Z",
+                    input: 200,
+                    cachedInput: 60,
+                    output: 20,
+                    reasoningOutput: 8,
+                    total: 220
+                ),
+                turnContextRecord(timestamp: "2026-07-09T16:02:00.000Z", model: "new-model"),
+                tokenRecord(
+                    timestamp: "2026-07-09T16:03:00.000Z",
+                    input: 250,
+                    cachedInput: 70,
+                    output: 30,
+                    reasoningOutput: 12,
+                    total: 280
+                ),
+            ],
+            on: try #require(ISO8601DateFormatter().date(from: "2026-07-10T04:00:00Z")),
+            calendar: calendar
+        )
+
+        let usages = Dictionary(uniqueKeysWithValues: result.report.modelUsages.map { ($0.model, $0.usage) })
+        #expect(usages["gpt-5.6-sol"]?.totalTokens == 110)
+        #expect(usages["new-model"]?.totalTokens == 60)
+    }
+
+    @Test("完整 GPT-5.5 和 GPT-5.6 美元费率表")
+    func mapsAllSupportedDollarRates() {
+        #expect(TokenDollarRateCard.rate(for: "gpt-5.6") == TokenDollarRate(input: 5, cachedInput: 0.5, output: 30))
+        #expect(TokenDollarRateCard.rate(for: "gpt-5.6-sol") == TokenDollarRate(input: 5, cachedInput: 0.5, output: 30))
+        #expect(TokenDollarRateCard.rate(for: "gpt-5.6-terra") == TokenDollarRate(input: 2.5, cachedInput: 0.25, output: 15))
+        #expect(TokenDollarRateCard.rate(for: "gpt-5.6-luna") == TokenDollarRate(input: 1, cachedInput: 0.1, output: 6))
+        #expect(TokenDollarRateCard.rate(for: "gpt-5.5") == TokenDollarRate(input: 5, cachedInput: 0.5, output: 30))
+        #expect(TokenDollarRateCard.rate(for: "gpt-5.5-cyber") == TokenDollarRate(input: 20, cachedInput: 2, output: 120))
+        #expect(TokenDollarRateCard.rate(for: "codex-auto-review") == TokenDollarRate(input: 1.75, cachedInput: 0.175, output: 14))
+    }
+
+    @Test("Codex 自动审查不作为未定价模型")
+    func pricesCodexAutoReview() {
+        let report = DailyTokenUsageReport(
+            usage: DailyTokenUsage(totalTokens: 1_000_000),
+            modelUsages: [
+                ModelTokenUsage(
+                    model: "codex-auto-review",
+                    usage: DailyTokenUsage(inputTokens: 1_000_000, totalTokens: 1_000_000)
+                ),
+            ]
+        )
+
+        let estimate = TokenDollarRateCard.estimate(for: report)
+
+        #expect(estimate.dollars == 1.75)
+        #expect(!estimate.hasUnknownPricing)
+    }
+
+    @Test("未知模型不计入美元估算并提供告警信息")
+    func reportsUnpricedModels() {
+        let report = DailyTokenUsageReport(
+            usage: DailyTokenUsage(totalTokens: 1_100_030),
+            modelUsages: [
+                ModelTokenUsage(
+                    model: "gpt-5.6-sol",
+                    usage: DailyTokenUsage(
+                        inputTokens: 1_000_000,
+                        cachedInputTokens: 200_000,
+                        outputTokens: 100_000,
+                        totalTokens: 1_100_000
+                    )
+                ),
+                ModelTokenUsage(
+                    model: "new-model",
+                    usage: DailyTokenUsage(totalTokens: 30)
+                ),
+            ]
+        )
+
+        let estimate = TokenDollarRateCard.estimate(for: report)
+
+        #expect(estimate.dollars == 7.1)
+        #expect(estimate.unknownModels == ["new-model"])
+        #expect(estimate.unknownTokenCount == 30)
+        #expect(estimate.hasUnknownPricing)
     }
 
     private func tokenRecord(
@@ -195,6 +296,12 @@ struct DailyTokenUsageReaderTests {
     ) -> String {
         """
         {"timestamp":"\(timestamp)","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":\(input),"cached_input_tokens":\(cachedInput),"output_tokens":\(output),"reasoning_output_tokens":\(reasoningOutput),"total_tokens":\(total)}}}}
+        """
+    }
+
+    private func turnContextRecord(timestamp: String, model: String) -> String {
+        """
+        {"timestamp":"\(timestamp)","type":"turn_context","payload":{"model":"\(model)"}}
         """
     }
 }

@@ -47,6 +47,14 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(refreshInterval.rawValue, forKey: Keys.refreshInterval) }
     }
 
+    @Published var showFiveHourUsage: Bool {
+        didSet { defaults.set(showFiveHourUsage, forKey: Keys.showFiveHourUsage) }
+    }
+
+    @Published var showWeeklyUsage: Bool {
+        didSet { defaults.set(showWeeklyUsage, forKey: Keys.showWeeklyUsage) }
+    }
+
     @Published var customCodexPath: String {
         didSet { defaults.set(customCodexPath, forKey: Keys.customCodexPath) }
     }
@@ -55,12 +63,20 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(showResetCredits, forKey: Keys.showResetCredits) }
     }
 
+    @Published var closePopoverOnOutsideClick: Bool {
+        didSet { defaults.set(closePopoverOnOutsideClick, forKey: Keys.closePopoverOnOutsideClick) }
+    }
+
     @Published var showDailyTokenUsage: Bool {
         didSet { defaults.set(showDailyTokenUsage, forKey: Keys.showDailyTokenUsage) }
     }
 
     @Published var dailyTokenRefreshInterval: RefreshInterval {
         didSet { defaults.set(dailyTokenRefreshInterval.rawValue, forKey: Keys.dailyTokenRefreshInterval) }
+    }
+
+    @Published var showTokenDollarEstimate: Bool {
+        didSet { defaults.set(showTokenDollarEstimate, forKey: Keys.showTokenDollarEstimate) }
     }
 
     @Published private(set) var launchAtLogin: Bool
@@ -76,12 +92,18 @@ final class AppSettings: ObservableObject {
         refreshInterval = RefreshInterval(
             rawValue: defaults.integer(forKey: Keys.refreshInterval)
         ) ?? .oneMinute
+        // 未保存过的用户沿用原有行为，默认同时显示两个标准额度窗口。
+        showFiveHourUsage = defaults.object(forKey: Keys.showFiveHourUsage) as? Bool ?? true
+        showWeeklyUsage = defaults.object(forKey: Keys.showWeeklyUsage) as? Bool ?? true
         customCodexPath = defaults.string(forKey: Keys.customCodexPath) ?? ""
         showResetCredits = defaults.bool(forKey: Keys.showResetCredits)
+        // 新增设置默认开启，延续原先面板在点击外部后自动收起的交互。
+        closePopoverOnOutsideClick = defaults.object(forKey: Keys.closePopoverOnOutsideClick) as? Bool ?? true
         showDailyTokenUsage = defaults.bool(forKey: Keys.showDailyTokenUsage)
         dailyTokenRefreshInterval = RefreshInterval(
             rawValue: defaults.integer(forKey: Keys.dailyTokenRefreshInterval)
         ) ?? .oneMinute
+        showTokenDollarEstimate = defaults.bool(forKey: Keys.showTokenDollarEstimate)
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 
@@ -103,9 +125,13 @@ final class AppSettings: ObservableObject {
     private enum Keys {
         static let menuBarDisplayMode = "menuBarDisplayMode"
         static let refreshInterval = "refreshInterval"
+        static let showFiveHourUsage = "showFiveHourUsage"
+        static let showWeeklyUsage = "showWeeklyUsage"
         static let customCodexPath = "customCodexPath"
         static let showResetCredits = "showResetCredits"
+        static let closePopoverOnOutsideClick = "closePopoverOnOutsideClick"
         static let showDailyTokenUsage = "showDailyTokenUsage"
         static let dailyTokenRefreshInterval = "dailyTokenRefreshInterval"
+        static let showTokenDollarEstimate = "showTokenDollarEstimate"
     }
 }
