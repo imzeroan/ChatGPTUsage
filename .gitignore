@@ -17,3 +17,6 @@ Resources/AppIcon.iconset/
 Resources/AppIcon-source*.png
 Resources/AppIcon-processed.png
 Resources/AppIcon-*-1024.png
+
+# 本机 Agent 指引，不随项目提交。
+AGENTS.md
