@@ -14,7 +14,10 @@ let package = Package(
     targets: [
         .target(
             name: "UsageBarCore",
-            path: "Sources/UsageBarCore"
+            path: "Sources/UsageBarCore",
+            linkerSettings: [
+                .linkedLibrary("sqlite3"),
+            ]
         ),
         .executableTarget(
             name: "UsageBar",

@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import UsageBarCore
 
-/// MenuBarExtra 会把复杂标签按模板内容处理，导致颜色丢失或宽度裁切。
-/// 将完整标签预渲染为非模板 NSImage，可同时保留颜色和准确的固有宽度。
+/// MenuBarExtra 会把复杂标签按模板内容处理，导致虚线或宽度裁切。
+/// 将完整标签预渲染为非模板 NSImage，可同时保留装饰线和准确的固有宽度。
 struct MenuBarRenderedLabel: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var store: UsageStore
@@ -25,7 +25,8 @@ struct MenuBarRenderedLabel: View {
 
     private var renderedImage: NSImage? {
         let content = MenuBarLabelView(settings: settings, store: store)
-            .font(.system(size: 14, weight: .medium, design: .rounded))
+            // CodexBar 使用 NSStatusBarButton 的原生标题字体，对应系统状态栏默认 13pt。
+            .font(.system(size: NSFont.systemFontSize))
             .padding(.horizontal, 1)
             .frame(height: 22)
             .fixedSize(horizontal: true, vertical: true)
@@ -68,13 +69,11 @@ struct MenuBarLabelView: View {
 
     var body: some View {
         labelContent
-        .padding(.horizontal, 7)
+        .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .overlay {
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .inset(by: 0.75)
-                .stroke(capsuleBorderGradient, lineWidth: 1.45)
-                .shadow(color: .black.opacity(0.32), radius: 0.8, y: 0.4)
+        .background {
+            MenuBarEnvelopeChrome()
+                .allowsHitTesting(false)
         }
         .accessibilityLabel(accessibilityText)
     }
@@ -90,11 +89,9 @@ struct MenuBarLabelView: View {
                 HStack(spacing: 6) {
                     if settings.showFiveHourUsage {
                         Text("5h \(remaining(.fiveHours))")
-                            .foregroundStyle(displayColor(for: .fiveHours))
                     }
                     if settings.showWeeklyUsage {
                         Text("周 \(remaining(.weekly))")
-                            .foregroundStyle(displayColor(for: .weekly))
                     }
                 }
                 .monospacedDigit()
@@ -102,15 +99,12 @@ struct MenuBarLabelView: View {
                 HStack(spacing: 3) {
                     if settings.showFiveHourUsage {
                         Text(compactRemaining(.fiveHours))
-                            .foregroundStyle(displayColor(for: .fiveHours))
                     }
                     if settings.showFiveHourUsage && settings.showWeeklyUsage {
                         Text("/")
-                            .foregroundStyle(.secondary)
                     }
                     if settings.showWeeklyUsage {
                         Text(compactRemaining(.weekly))
-                            .foregroundStyle(displayColor(for: .weekly))
                     }
                 }
                 .monospacedDigit()
@@ -118,7 +112,6 @@ struct MenuBarLabelView: View {
                 HStack(spacing: 5) {
                     if settings.showFiveHourUsage {
                         Text("5h")
-                            .foregroundStyle(displayColor(for: .fiveHours))
                         MiniMenuSegmentBar(
                             window: window(for: .fiveHours),
                             color: displayColor(for: .fiveHours)
@@ -126,7 +119,6 @@ struct MenuBarLabelView: View {
                     }
                     if settings.showWeeklyUsage {
                         Text("周")
-                            .foregroundStyle(displayColor(for: .weekly))
                         MiniMenuSegmentBar(
                             window: window(for: .weekly),
                             color: displayColor(for: .weekly)
@@ -179,43 +171,6 @@ struct MenuBarLabelView: View {
         settings.showFiveHourUsage || settings.showWeeklyUsage
     }
 
-    private var capsuleBorderGradient: LinearGradient {
-        if store.snapshot == nil && store.lastError != nil {
-            return LinearGradient(
-                colors: [.orange, .red],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-        }
-        if store.snapshot == nil {
-            return LinearGradient(
-                colors: [.secondary.opacity(0.8), .secondary.opacity(0.5)],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-        }
-
-        let colors = visibleQuotaColors
-        return LinearGradient(
-            colors: colors.count == 1
-                ? [colors[0].opacity(0.92), colors[0].opacity(0.62)]
-                : colors.map { $0.opacity(0.92) },
-            startPoint: .leading,
-            endPoint: .trailing
-        )
-    }
-
-    private var visibleQuotaColors: [Color] {
-        var colors: [Color] = []
-        if settings.showFiveHourUsage {
-            colors.append(displayColor(for: .fiveHours))
-        }
-        if settings.showWeeklyUsage {
-            colors.append(displayColor(for: .weekly))
-        }
-        return colors.isEmpty ? [.secondary] : colors
-    }
-
     private func remaining(_ kind: UsageWindowKind) -> String {
         guard let value = store.snapshot?.window(for: kind)?.remainingPercent else {
             return "—"
@@ -239,6 +194,30 @@ struct MenuBarLabelView: View {
             return .secondary
         }
         return UsageColorPalette.displayColor(for: window)
+    }
+}
+
+/// 菜单栏标签上下两侧的信封式虚线边线，不绘制侧边、填充或胶囊背景。
+private struct MenuBarEnvelopeChrome: View {
+    private let strokeStyle = StrokeStyle(
+        lineWidth: 1,
+        lineCap: .butt,
+        dash: [2, 2]
+    )
+
+    var body: some View {
+        GeometryReader { geometry in
+            Path { path in
+                path.move(to: CGPoint(x: 0, y: 0.5))
+                path.addLine(to: CGPoint(x: geometry.size.width, y: 0.5))
+                path.move(to: CGPoint(x: 0, y: max(0.5, geometry.size.height - 0.5)))
+                path.addLine(to: CGPoint(
+                    x: geometry.size.width,
+                    y: max(0.5, geometry.size.height - 0.5)
+                ))
+            }
+            .stroke(.primary.opacity(0.72), style: strokeStyle)
+        }
     }
 }
 
@@ -277,7 +256,6 @@ private struct MenuBarQuotaIndicator: View {
                 .fill(color)
                 .frame(width: 6, height: 6)
             Text(value)
-                .foregroundStyle(color)
         }
     }
 }
@@ -313,6 +291,7 @@ private struct DualColorStatusGlyph: View {
 struct UsagePopoverView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var store: UsageStore
+    let contentWidth: CGFloat
 
     var body: some View {
         VStack(spacing: 16) {
@@ -330,8 +309,16 @@ struct UsagePopoverView: View {
             footer
         }
         .padding(18)
-        .frame(width: 400)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(width: contentWidth)
+        .background {
+            Color(nsColor: .windowBackgroundColor)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .inset(by: 0.5)
+                .stroke(Color.primary.opacity(0.22), lineWidth: 1)
+        }
         .onAppear {
             store.refreshIfNeeded()
         }

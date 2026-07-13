@@ -188,8 +188,9 @@ final class UsageStore: ObservableObject {
             return
         }
 
+        let includePricingMetadata = settings.showTokenDollarEstimate
         let report = await Task.detached(priority: .utility) {
-            DailyTokenUsageReader.readToday()
+            DailyTokenUsageReader.readToday(includePricingMetadata: includePricingMetadata)
         }.value
         dailyTokenUsage = report?.usage
         if settings.showTokenDollarEstimate, let report {

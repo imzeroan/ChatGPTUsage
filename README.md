@@ -46,13 +46,13 @@ scripts/run-dev-app.sh
 
 ## 今日Token估值的口径
 
-该功能只读取本机 `~/.codex/sessions` 中的 Codex 会话记录，不读取或保存会话内容。它将每个会话内的累计 Token 计数取相邻增量，再按本机时区的自然日相加。
+该功能只读取本机 Codex 数据目录中的 `sessions` 和 `archived_sessions` 会话记录，不读取或保存会话内容。数据目录优先使用 `CODEX_HOME`，未设置时为 `~/.codex`。它优先使用日志中的单次 Token 增量，并以累计计数的历史高水位抑制重复快照、累计回退和交错序列；只有缺少单次增量时才使用累计增长，再按本机时区的自然日相加。
 
 因此，它是当前机器的估值，不是账户级总量，也不包含其他设备、云端任务或图片、语音等 ChatGPT 功能。面板会始终将其标为「今日Token估值」。
 
 ## 美元费用估算
 
-启用后，应用会根据会话的 `turn_context` 模型记录，为每段 Token 增量匹配内置的公开 API 标价，并以 `xxx tokens = xx.xx$` 展示金额。当前内置 GPT-5.6 Sol / Terra / Luna、GPT-5.5、GPT-5.5 Cyber，以及代码审查使用的 GPT-5.3-Codex 费率。
+启用后，应用会根据会话的 `turn_context` 模型记录，为每段 Token 增量匹配内置的公开 API 标价，并以 `xxx tokens = xx.xx$` 展示金额。当前内置 GPT-5.6 Sol / Terra / Luna、GPT-5.5、GPT-5.5 Cyber，以及代码审查使用的 GPT-5.3-Codex 费率。费用按单次增量计算，支持长上下文阶梯价和可识别的缓存写入；若本机 Codex trace 数据库记录了 Priority 请求，还会按对应模型的 Priority 价格估算。
 
 模型不在费率表内、或日志没有关联模型时，该部分 Token 不会计入金额；面板会显示“含未定价模型”提醒。悬停「今日Token估值」右侧的信息图标，可查看输入总量、缓存占比和输出总量。该估算不是 ChatGPT 账户账单或实际扣费，以 Codex Usage Dashboard 为准。
 

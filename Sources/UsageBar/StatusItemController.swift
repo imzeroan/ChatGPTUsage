@@ -8,11 +8,23 @@ final class StatusItemController: NSObject {
     private let settings: AppSettings
     private let store: UsageStore
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private let popover = NSPopover()
+    private let panel = NSPanel(
+        contentRect: .zero,
+        styleMask: [.borderless, .nonactivatingPanel],
+        backing: .buffered,
+        defer: false
+    )
     private let labelView: PassthroughHostingView<MenuBarRenderedLabel>
     private var cancellables = Set<AnyCancellable>()
     private var outsideClickMonitor: Any?
     private var isLayoutUpdateScheduled = false
+    private var panelContentWidth: CGFloat?
+    private var panelHostingController: NSHostingController<AnyView>?
+
+    private static let preferredPanelContentWidth: CGFloat = 400
+    private static let minimumPanelContentWidth: CGFloat = 240
+    private static let panelScreenMargin: CGFloat = 12
+    private static let panelTopSpacing: CGFloat = 6
 
     init(settings: AppSettings, store: UsageStore) {
         self.settings = settings
@@ -25,7 +37,7 @@ final class StatusItemController: NSObject {
 
     func start() {
         configureStatusButton()
-        configurePopover()
+        configurePanel()
         observeLabelChanges()
         store.start()
         scheduleLabelLayout()
@@ -46,13 +58,85 @@ final class StatusItemController: NSObject {
         button.addSubview(labelView)
     }
 
-    private func configurePopover() {
-        let content = UsagePopoverView()
-            .environmentObject(settings)
-            .environmentObject(store)
-        popover.contentViewController = NSHostingController(rootView: content)
-        updatePopoverBehavior()
-        popover.animates = true
+    private func configurePanel() {
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = true
+        panel.isFloatingPanel = true
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.isReleasedWhenClosed = false
+        panel.level = .popUpMenu
+        panel.animationBehavior = .utilityWindow
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        setPanelContent(width: Self.preferredPanelContentWidth)
+        updatePanelBehavior()
+    }
+
+    private func setPanelContent(width: CGFloat) {
+        guard panelContentWidth != width else {
+            return
+        }
+        let content = AnyView(
+            UsagePopoverView(contentWidth: width)
+                .environmentObject(settings)
+                .environmentObject(store)
+        )
+        let controller = NSHostingController(rootView: content)
+        panel.contentViewController = controller
+        panelHostingController = controller
+        panelContentWidth = width
+    }
+
+    private func updatePanelContentWidth(for button: NSStatusBarButton) {
+        guard let window = button.window,
+              let screen = window.screen
+        else {
+            setPanelContent(width: Self.preferredPanelContentWidth)
+            return
+        }
+
+        let buttonRectInWindow = button.convert(button.bounds, to: nil)
+        let buttonRectOnScreen = window.convertToScreen(buttonRectInWindow)
+        let anchorX = buttonRectOnScreen.midX
+        let visibleFrame = screen.visibleFrame
+        let availableHalfWidth = max(
+            0,
+            min(anchorX - visibleFrame.minX, visibleFrame.maxX - anchorX)
+                - Self.panelScreenMargin
+        )
+        let centeredWidth = floor(availableHalfWidth * 2)
+        let width = min(
+            Self.preferredPanelContentWidth,
+            max(Self.minimumPanelContentWidth, centeredWidth)
+        )
+        setPanelContent(width: width)
+    }
+
+    private func updatePanelLayout(for button: NSStatusBarButton) {
+        updatePanelContentWidth(for: button)
+        guard let buttonWindow = button.window,
+              let hostingView = panelHostingController?.view
+        else {
+            return
+        }
+
+        hostingView.layoutSubtreeIfNeeded()
+        let fittingSize = hostingView.fittingSize
+        guard fittingSize.width > 0, fittingSize.height > 0 else {
+            return
+        }
+
+        let buttonRectInWindow = button.convert(button.bounds, to: nil)
+        let buttonRectOnScreen = buttonWindow.convertToScreen(buttonRectInWindow)
+        let panelOrigin = NSPoint(
+            x: buttonRectOnScreen.midX - fittingSize.width / 2,
+            y: buttonRectOnScreen.minY - fittingSize.height - Self.panelTopSpacing
+        )
+        panel.setFrame(
+            NSRect(origin: panelOrigin, size: fittingSize),
+            display: true,
+            animate: false
+        )
     }
 
     private func observeLabelChanges() {
@@ -60,20 +144,19 @@ final class StatusItemController: NSObject {
             .merge(with: store.objectWillChange)
             .sink { [weak self] _ in
                 self?.scheduleLabelLayout()
+                self?.schedulePanelLayout()
             }
             .store(in: &cancellables)
 
         settings.$closePopoverOnOutsideClick
             .removeDuplicates()
             .sink { [weak self] _ in
-                self?.updatePopoverBehavior()
+                self?.updatePanelBehavior()
             }
             .store(in: &cancellables)
     }
 
-    private func updatePopoverBehavior() {
-        popover.behavior = settings.closePopoverOnOutsideClick ? .transient : .applicationDefined
-
+    private func updatePanelBehavior() {
         if settings.closePopoverOnOutsideClick {
             startOutsideClickMonitoring()
         } else {
@@ -86,13 +169,12 @@ final class StatusItemController: NSObject {
             return
         }
 
-        // 菜单栏应用的 transient Popover 在部分系统交互中不会自动收到外部点击；
-        // 因此额外监听其他应用收到的鼠标按下事件，并显式关闭已展开的面板。
+        // 菜单栏应用不会自动收到其他应用内的鼠标事件，因此使用全局监听关闭面板。
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.closePopoverForOutsideClick()
+                self?.closePanelForOutsideClick()
             }
         }
     }
@@ -105,11 +187,11 @@ final class StatusItemController: NSObject {
         self.outsideClickMonitor = nil
     }
 
-    private func closePopoverForOutsideClick() {
-        guard settings.closePopoverOnOutsideClick, popover.isShown else {
+    private func closePanelForOutsideClick() {
+        guard settings.closePopoverOnOutsideClick, panel.isVisible else {
             return
         }
-        popover.performClose(nil)
+        panel.orderOut(nil)
     }
 
     private func scheduleLabelLayout() {
@@ -147,17 +229,33 @@ final class StatusItemController: NSObject {
         )
     }
 
+    private func schedulePanelLayout() {
+        guard panel.isVisible else {
+            return
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self,
+                  self.panel.isVisible,
+                  let button = self.statusItem.button
+            else {
+                return
+            }
+            self.updatePanelLayout(for: button)
+        }
+    }
+
     @objc private func handleStatusItemClick(_ sender: NSStatusBarButton) {
         if let event = NSApp.currentEvent, event.type == .rightMouseUp {
-            popover.performClose(nil)
+            panel.orderOut(nil)
             NSMenu.popUpContextMenu(makeContextMenu(), with: event, for: sender)
             return
         }
 
-        if popover.isShown {
-            popover.performClose(nil)
+        if panel.isVisible {
+            panel.orderOut(nil)
         } else {
-            popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
+            updatePanelLayout(for: sender)
+            panel.orderFrontRegardless()
         }
     }
 
